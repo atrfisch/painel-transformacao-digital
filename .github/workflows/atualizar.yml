@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ["config/*", "scripts/", "site/", ".github/workflows/*"]
+    paths: ["config/**", "scripts/**", "site/**", ".github/workflows/**"]
 
 permissions:
   contents: write
@@ -33,7 +33,7 @@ jobs:
           use-public-rspm: true
 
       - name: Instalar pacotes R
-        run: Rscript -e 'install.packages(c("orcamentoBR", "jsonlite", "data.table"))'
+        run: Rscript -e 'install.packages(c("orcamentoBR", "jsonlite", "data.table", "curl"))'
 
       - name: Restaurar cache do SIOP
         uses: actions/cache@v4
@@ -44,6 +44,12 @@ jobs:
 
       - name: Coletar dados (SIOP + Portal da Transparência)
         run: Rscript scripts/coleta.R
+
+      - name: Coletar notas de empenho (piloto, API do Portal da Transparência)
+        continue-on-error: true
+        env:
+          PORTAL_API_KEY: ${{ secrets.PORTAL_TRANSPARENCIA_API_KEY }}
+        run: Rscript scripts/empenhos.R
 
       - name: Guardar histórico no repositório
         run: |
