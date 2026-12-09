@@ -1,0 +1,9 @@
+frente_id,favorecido,ug,uo,acao,po,pi,processo,observacao,descricao
+SUPER_R1,06220430000103,,,,,,,"supercomput|0518|macaiba|alto desempenho|\bpax\b|intelig[eê]ncia artificial",FACC + menção ao supercomputador ou ao convênio 01.26.0518.00
+SUPER_R1,33749086000109,,,,,,,"supercomput.*(macaiba|rota ?1|7\.?200|pax)|0518",Finep + menção ao supercomputador da Rota 1
+SUPER_R2,03508097000136,,,,,,,"supercomput|huawei|iflytek|rota ?2|alto desempenho|modelos? de linguagem|\bllm\b",RNP + menção à supercomputação ou à cooperação com a China
+IDEIA_TERRA,03508097000136,,,,,,,"ide?ia ?terra|2689",RNP + menção ao IDEIA Terra ou ao TED 2689/25
+IDEIA_TERRA,33749086000109,,,,,,,"ide?ia ?terra",Finep + menção ao IDEIA Terra
+INSPIRE,02641663000110,,24901,,,,,,CPQD pago pelo FNDCT
+INSPIRE,02641663000110,,,,,,,"inspire|intelig[eê]ncia artificial no servi[cç]o p[uú]blico",CPQD + menção ao INSPIRE
+INSPIRE,33749086000109,,,,,,,"inspire|cpqd",Finep + menção ao INSPIRE ou ao CPQD

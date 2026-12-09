@@ -57,6 +57,7 @@
     <button role="tab" data-aba="geral" aria-selected="true">Visão geral</button>
     <button role="tab" data-aba="programas" aria-selected="false">Programas</button>
     <button role="tab" data-aba="pos" aria-selected="false">Planos orçamentários</button>
+    <button role="tab" data-aba="empenhos" aria-selected="false">Notas de empenho <span class="selo">piloto</span></button>
     <button role="tab" data-aba="revisar" aria-selected="false">Linhas a revisar</button>
     <button role="tab" data-aba="metodo" aria-selected="false">Metodologia</button>
   </div>
@@ -111,6 +112,20 @@
     </div>
     <div class="tabela-rolagem"><table id="t-pos" class="tabela tabela-pos"></table></div>
     <div id="pos-paginas" class="paginacao"></div>
+  </section>
+
+  <!-- NOTAS DE EMPENHO (PILOTO) -->
+  <section id="aba-empenhos" class="aba" hidden>
+    <h2 class="titulo-secao">Notas de empenho <span class="escopo">· piloto: Supercomputadores, IDEIA Terra e INSPIRE</span></h2>
+    <div id="ne-status"></div>
+    <div id="ne-conteudo" hidden>
+      <div class="barra-tabela">
+        <label class="campo"><span>Exercício da nota</span><select id="ne-ano"></select></label>
+        <span id="ne-fonte" class="nota"></span>
+      </div>
+      <div id="ne-cards" class="cards-frente"></div>
+      <div id="ne-detalhe"></div>
+    </div>
   </section>
 
   <!-- REVISAR -->

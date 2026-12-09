@@ -203,3 +203,21 @@ tr.detalhe td { background: #FAFBFD; }
   .cartao, .kpi { box-shadow: none; border: 1px solid var(--cinza-3); }
 }
 .rev-filtro { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 8px; }
+
+/* notas de empenho (piloto) */
+.selo { display: inline-block; font-size: .65rem; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; background: var(--amarelo); color: var(--azul-noite); border-radius: 100em; padding: 1px 7px; margin-left: 4px; vertical-align: middle; }
+.cards-frente { display: grid; grid-template-columns: repeat(5, 1fr); gap: 14px; margin: 10px 0 20px; }
+.card-frente { text-align: left; font: inherit; background: var(--superficie); border: 2px solid transparent; border-radius: var(--raio); box-shadow: var(--sombra); padding: 14px 16px; cursor: pointer; display: flex; flex-direction: column; gap: 4px; }
+.card-frente:hover { border-color: var(--azul-fundo); }
+.card-frente[aria-pressed=true] { border-color: var(--azul); }
+.card-frente .nome { font-weight: 700; color: var(--azul-escuro); }
+.card-frente .exec { font-size: .75rem; color: var(--texto-2); text-transform: uppercase; letter-spacing: .03em; }
+.card-frente .valor { font-size: 1.3rem; font-weight: 700; color: var(--azul-noite); margin-top: 4px; }
+.card-frente .linha { display: flex; justify-content: space-between; font-size: .8rem; color: var(--texto-2); }
+.card-frente .trilho { height: 6px; background: var(--cinza-2); border-radius: 3px; overflow: hidden; margin-top: 4px; }
+.card-frente .preench { display: block; height: 100%; background: var(--s-pago); border-radius: 0 3px 3px 0; }
+.card-frente.alerta-card { border-left: 4px solid var(--amarelo); }
+.obs { font-size: .8rem; color: var(--texto-2); max-width: 420px; }
+.ne-link { font-weight: 700; white-space: nowrap; }
+@media (max-width: 1100px) { .cards-frente { grid-template-columns: repeat(2, 1fr); } }
+.grade-2 > * { min-width: 0; }

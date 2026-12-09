@@ -11,6 +11,23 @@ Para cada programa, órgão ou PO o painel mostra:
 - saldo a empenhar, saldo a pagar e projeção de fim de ano pelo calendário do ano anterior.
 - série mês a mês (empenhado, liquidado e pago) e acumulado;
 
+## Piloto: notas de empenho (Supercomputadores Rotas 1 e 2, IDEIA Terra, INSPIRE)
+
+A aba **Notas de empenho** lista as notas emitidas a favor dos executores dessas frentes (RNP, CPQD, FACC e Finep), com as liquidações e os pagamentos de cada nota, a partir da API de dados do Portal da Transparência.
+
+**Para ativar:**
+1. Cadastre-se em <https://portaldatransparencia.gov.br/api-de-dados/cadastrar-email> com a conta gov.br e receba a chave por e-mail.
+2. No repositório: **Settings → Secrets and variables → Actions → New repository secret**. Nome: `PORTAL_TRANSPARENCIA_API_KEY`; valor: a chave.
+3. Rode o workflow "Atualizar painel".
+
+**Plano Interno (PI):** o Portal não publica o PI. Exporte do Tesouro Gerencial um relatório com uma linha por nota de empenho (nota + PI) e salve em CSV na pasta `dados/tesouro_gerencial/` (instruções no LEIA-ME da pasta).
+
+**Arquivos de configuração:**
+- `config/empenhos_frentes.csv`: as frentes do piloto.
+- `config/empenhos_favorecidos.csv`: CNPJs cujas notas são baixadas.
+- `config/empenhos_regras.csv`: regras de classificação. Todas as colunas preenchidas numa linha precisam valer ao mesmo tempo (favorecido, UG, UO, ação, PO, PI, processo, observação).
+- `config/empenhos_manuais.csv`: inclusões e exclusões de notas específicas (a aba tem botões que copiam a linha pronta).
+
 ## Estrutura
 
 ```

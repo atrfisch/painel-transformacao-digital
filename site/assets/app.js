@@ -453,9 +453,9 @@
     const dono = h.split('.')[0], nome = location.pathname.split('/').filter(Boolean)[0] || `${dono}.github.io`;
     return `${dono}/${nome}`;
   }
-  function copiar(txt) {
+  function copiar(txt, destino = 'config/vinculos_manuais.csv') {
     (navigator.clipboard ? navigator.clipboard.writeText(txt) : Promise.reject()).then(
-      () => toast('Linha copiada. Cole em config/vinculos_manuais.csv.'),
+      () => toast(`Linha copiada. Cole em ${destino}.`),
       () => { window.prompt('Copie a linha abaixo:', txt); });
   }
 
@@ -492,11 +492,180 @@
         <li>O arquivo mensal do Portal da Transparência sai com alguns meses de atraso. Nos meses ainda sem arquivo, a execução aparece agregada no mês corrente, pela diferença entre o SIOP do dia e o último mês do Portal.</li>
         <li>Na regra por fonte (FISTEL), a série mensal é estimada proporcionalmente, porque o arquivo do Portal não traz a fonte.</li>
       </ul>
+      <h3>Notas de empenho (piloto)</h3>
+      <ul>
+        <li>Fonte: API de dados do Portal da Transparência (CGU), consulta de documentos por favorecido (empenho, liquidação e pagamento) para os executores listados em <code>config/empenhos_favorecidos.csv</code>. Liquidações e pagamentos são ligados à nota de empenho pela consulta de empenhos impactados; o pago inclui restos a pagar.</li>
+        <li>Cada nota entra numa frente pelas regras de <code>config/empenhos_regras.csv</code> (favorecido, UG, UO, ação, PO, PI, processo e texto da observação, todas as condições preenchidas valendo ao mesmo tempo) e pelos ajustes de <code>config/empenhos_manuais.csv</code>.</li>
+        <li>O Portal não publica o Plano Interno (PI). O PI vem de relatórios do Tesouro Gerencial salvos em <code>dados/tesouro_gerencial/</code>.</li>
+        <li>Recursos do FNDCT repassados pela Finep fora do SIAFI não geram nota de empenho para o executor final e podem não aparecer aqui.</li>
+      </ul>
       <h3>Conciliação Portal × SIOP (empenhado de todo o orçamento)</h3>
       <div class="tabela-rolagem"><table class="tabela"><thead><tr><th>Exercício</th><th class="n">Meses no Portal</th><th class="n">Empenhado (Portal)</th><th class="n">Empenhado (SIOP)</th><th class="n">Sem correspondência de chave</th></tr></thead><tbody>${conc || '<tr><td colspan="5" class="vazio">Sem arquivos do Portal.</td></tr>'}</tbody></table></div>
       <p class="nota">No exercício corrente o Portal cobre só os meses fechados, por isso fica abaixo do SIOP. Modo de leitura do arquivo do Portal: ${esc(m.portal_modo)}.</p>
       ${av ? `<h3>Avisos da última coleta</h3><ul>${av}</ul>` : ''}
     </div>`;
+  }
+
+
+  // ------------------------------------------------- notas de empenho (piloto)
+  const NE = { d: null, carregando: false, frente: null, ano: 'todos', abertas: new Set() };
+  const NE_V = { EMP: 0, LIQ: 1, PAGO: 2 };
+  const linkNE = (doc) => `https://portaldatransparencia.gov.br/despesas/documento/empenho/${encodeURIComponent(doc)}`;
+  const fmtData = (s) => (s ? s.split('-').reverse().join('/') : '–');
+  const fmtCnpj = (c) => (c && c.length === 14 ? c.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, '$1.$2.$3/$4-$5') : (c || ''));
+  async function renderEmpenhos() {
+    if (!NE.d && !NE.carregando) {
+      NE.carregando = true;
+      $('ne-status').innerHTML = '<p class="vazio">Carregando notas de empenho…</p>';
+      try {
+        const r = await fetch(`dados/empenhos.json?v=${Date.now()}`, { cache: 'no-store' });
+        if (!r.ok) throw new Error(r.status);
+        NE.d = await r.json();
+        NE.d.notas = NE.d.notas || [];
+        NE.d.notas.forEach((n) => { n._busca = semAcento(`${n.res} ${n.doc} ${n.obs} ${n.fav_nome} ${n.fav} ${n.ug_nome} ${n.acao_txt} ${n.po_txt} ${n.pi || ''} ${n.pi_desc || ''} ${n.processo || ''}`); });
+      } catch (e) { NE.d = { meta: { status: 'sem_arquivo' }, notas: [], frentes: [] }; }
+      NE.carregando = false;
+    }
+    if (!NE.d) return;
+    const m = NE.d.meta || {};
+    const st = $('ne-status');
+    if (m.status !== 'ok') {
+      $('ne-conteudo').hidden = true;
+      const msgs = {
+        sem_chave: `<strong>Falta configurar a chave da API do Portal da Transparência.</strong> Cadastre-se em <a href="https://portaldatransparencia.gov.br/api-de-dados/cadastrar-email" target="_blank" rel="noopener">portaldatransparencia.gov.br/api-de-dados</a> (login gov.br), receba a chave por e-mail e grave-a no repositório em <em>Settings → Secrets and variables → Actions → New repository secret</em>, com o nome <code>PORTAL_TRANSPARENCIA_API_KEY</code>. Depois rode o workflow “Atualizar painel”.`,
+        vazio: 'A API não devolveu nenhum documento para os favorecidos monitorados. Confira os CNPJs em <code>config/empenhos_favorecidos.csv</code>.',
+        sem_arquivo: 'As notas de empenho ainda não foram coletadas. Rode o workflow “Atualizar painel”.',
+      };
+      st.innerHTML = `<div class="alerta alerta-aviso">${msgs[m.status] || msgs.sem_arquivo}${(m.avisos || []).length ? `<ul>${m.avisos.map((a) => `<li>${esc(a)}</li>`).join('')}</ul>` : ''}</div>`;
+      return;
+    }
+    $('ne-conteudo').hidden = false;
+    const avisos = (m.avisos || []);
+    const piInfo = NE.d.resumo_pi || {};
+    st.innerHTML = `${m.simulado ? '<div class="alerta alerta-aviso"><strong>Dados simulados.</strong> Prévia de layout com notas inventadas.</div>' : ''}
+      <p class="texto-apoio">Notas de empenho emitidas a favor dos executores das três frentes, com as liquidações e os pagamentos ligados a cada nota. Fonte: API de dados do Portal da Transparência (CGU), atualizada em ${fmtData((m.gerado_em || '').slice(0, 10))}. ${piInfo.nes_com_pi ? `O Plano Interno vem do Tesouro Gerencial e foi encontrado para ${piInfo.nes_com_pi} de ${piInfo.total_nes} notas.` : 'O Portal não publica o Plano Interno (PI): para vê-lo aqui, suba o relatório do Tesouro Gerencial em <code>dados/tesouro_gerencial/</code>.'}</p>
+      ${avisos.length ? `<div class="alerta alerta-aviso"><ul>${avisos.map((a) => `<li>${esc(a)}</li>`).join('')}</ul></div>` : ''}`;
+    // seletor de exercício
+    const anos = [...new Set(NE.d.notas.map((n) => (n.data || '').slice(0, 4)).filter(Boolean))].sort().reverse();
+    const selAno = $('ne-ano');
+    if (!selAno.dataset.ok) {
+      selAno.innerHTML = '<option value="todos">Todos</option>' + anos.map((a) => `<option value="${a}">${a}</option>`).join('');
+      selAno.value = NE.ano; selAno.dataset.ok = '1';
+      selAno.addEventListener('change', () => { NE.ano = selAno.value; renderEmpenhos(); });
+    }
+    const notas = NE.d.notas.filter((n) => (NE.ano === 'todos' || (n.data || '').startsWith(NE.ano)) && (!S.busca || n._busca.includes(semAcento(S.busca))));
+    $('ne-fonte').textContent = S.busca ? `Filtrando por “${S.busca}”` : '';
+    const frentes = NE.d.frentes || [];
+    const somaN = (lst) => lst.reduce((s, n) => [s[0] + n.v[0], s[1] + n.v[1], s[2] + n.v[2]], [0, 0, 0]);
+    const porFrente = (id) => notas.filter((n) => (n.frentes || []).includes(id));
+    const semFrente = notas.filter((n) => !(n.frentes || []).length);
+    if (!NE.frente) NE.frente = frentes[0] ? frentes[0].id : '_SEM';
+    $('ne-cards').innerHTML = frentes.map((f) => {
+      const l = porFrente(f.id), t = somaN(l);
+      return `<button class="card-frente" data-f="${f.id}" aria-pressed="${NE.frente === f.id}">
+        <span class="exec">${esc(f.executor || '')}</span><span class="nome">${esc(f.curto || f.nome)}</span>
+        <span class="valor">${rs(t[0])}</span>
+        <span class="linha"><span>empenhado · ${l.length} NE</span><span>pago ${pct(razao(t[2], t[0]))}</span></span>
+        <span class="trilho"><span class="preench" style="width:${Math.max(0, Math.min(100, 100 * (razao(t[2], t[0]) || 0)))}%"></span></span></button>`;
+    }).join('') + `<button class="card-frente alerta-card" data-f="_SEM" aria-pressed="${NE.frente === '_SEM'}">
+        <span class="exec">Revisão</span><span class="nome">Notas sem frente</span>
+        <span class="valor">${semFrente.length}</span>
+        <span class="linha"><span>notas dos executores monitorados que não entraram em nenhuma frente</span></span></button>`;
+    $('ne-cards').querySelectorAll('[data-f]').forEach((b) => b.addEventListener('click', () => { NE.frente = b.dataset.f; renderEmpenhos(); }));
+    const alvo = $('ne-detalhe');
+    if (NE.frente === '_SEM') { alvo.innerHTML = htmlSemFrente(semFrente, frentes); ligarNE(alvo, semFrente); return; }
+    const f = frentes.find((x) => x.id === NE.frente) || frentes[0];
+    const l = porFrente(f.id), t = somaN(l);
+    // agrupamentos
+    const agrupar = (chaveFn, rotFn) => {
+      const g = new Map();
+      l.forEach((n) => { const k = chaveFn(n); if (!g.has(k)) g.set(k, { rot: rotFn(n), n: 0, v: [0, 0, 0] }); const x = g.get(k); x.n++; n.v.forEach((v, i) => { x.v[i] += v; }); });
+      return [...g.values()].sort((a, b) => b.v[0] - a.v[0]);
+    };
+    const porPI = agrupar((n) => n.pi || '_', (n) => (n.pi ? `<strong>${esc(n.pi)}</strong>${n.pi_desc ? ` – ${esc(n.pi_desc)}` : ''}` : '<span class="chip cinza">PI não informado</span>'));
+    const porPO = agrupar((n) => `${n.ug}|${n.acao}|${n.po}`, (n) => `${esc(n.acao_txt || n.acao)} › ${esc(n.po_txt || n.po)}<div class="cod">UG ${esc(n.ug)} – ${esc(n.ug_nome || '')}</div>`);
+    const tabAg = (lst, titulo) => `<table class="tabela"><thead><tr><th>${titulo}</th><th class="n">Notas</th><th class="n">Empenhado</th><th class="n">Liquidado</th><th class="n">Pago</th><th class="n">% pago</th></tr></thead><tbody>${lst.map((x) => `<tr><td class="desc">${x.rot}</td><td class="n">${x.n}</td><td class="n">${rs(x.v[0])}</td><td class="n">${rs(x.v[1])}</td><td class="n">${rs(x.v[2])}</td><td class="n">${barraPct(razao(x.v[2], x.v[0]), 'pago')}</td></tr>`).join('') || '<tr><td colspan="6" class="vazio">Nenhuma nota.</td></tr>'}</tbody></table>`;
+    alvo.innerHTML = `<div class="cartao"><div class="cab-programa"><span class="orgao-lider">${esc(f.executor || '')}</span><h2>${esc(f.nome)}</h2><p class="texto-apoio">${esc(f.descricao || '')}</p></div>
+      ${f.nota ? `<div class="nota-programa">${esc(f.nota)}</div>` : ''}
+      <div class="kpis kpis-4">
+        <div class="kpi k-emp"><div class="kpi-rotulo">Empenhado</div><div class="kpi-valor">${rs(t[0])}</div><div class="kpi-sub">${l.length} nota(s) de empenho</div></div>
+        <div class="kpi k-liq"><div class="kpi-rotulo">Liquidado</div><div class="kpi-valor">${rs(t[1])}</div><div class="kpi-sub">${pct(razao(t[1], t[0]))} do empenhado</div></div>
+        <div class="kpi k-pago"><div class="kpi-rotulo">Pago</div><div class="kpi-valor">${rs(t[2])}</div><div class="kpi-sub">${pct(razao(t[2], t[0]))} do empenhado · inclui restos a pagar</div></div>
+      </div>
+      ${l.length ? `<div class="grade-2"><div><h3 class="cartao-cab">Mês a mês</h3><div class="grafico"><canvas id="gne-mes"></canvas></div></div>
+      <div><h3 class="cartao-cab">Acumulado</h3><div class="grafico"><canvas id="gne-acum"></canvas></div></div></div>` : '<p class="vazio">Nenhuma nota de empenho encontrada para esta frente com as regras atuais. Veja “Notas sem frente” ou ajuste <code>config/empenhos_regras.csv</code>.</p>'}</div>
+      <div class="grade-2"><div class="cartao"><header class="cartao-cab"><h3>Por Plano Interno (PI)</h3><p>PI vindo do Tesouro Gerencial.</p></header><div class="tabela-rolagem">${tabAg(porPI, 'Plano Interno')}</div></div>
+      <div class="cartao"><header class="cartao-cab"><h3>Por ação e plano orçamentário</h3><p>Classificação da nota de empenho no Portal.</p></header><div class="tabela-rolagem">${tabAg(porPO, 'Ação › PO')}</div></div></div>
+      <div class="cartao"><header class="cartao-cab cab-flex"><div><h3>Notas de empenho</h3><p>Clique numa nota para ver a observação completa e como ela foi classificada. O número leva à página da nota no Portal da Transparência.</p></div><button class="btn-secundario" id="ne-csv">Exportar (CSV)</button></header>
+      <div class="tabela-rolagem">${tabelaNE(l, false, frentes)}</div></div>`;
+    ligarNE(alvo, l);
+    $('ne-csv').addEventListener('click', () => exportarNE(l, `notas_empenho_${f.id}.csv`));
+    if (l.length) graficosNE(f.id);
+  }
+  function tabelaNE(lst, revisar, frentes) {
+    const ord = [...lst].sort((a, b) => (b.data || '').localeCompare(a.data || ''));
+    const opts = (frentes || []).map((f) => `<option value="${f.id}">${esc(f.curto || f.nome)}</option>`).join('');
+    const linhas = ord.map((n) => {
+      const aberta = NE.abertas.has(n.k);
+      const tr = `<tr class="clicavel" data-ne="${esc(n.k)}" tabindex="0">
+        <td>${fmtData(n.data)}</td>
+        <td><a class="ne-link" href="${linkNE(n.doc)}" target="_blank" rel="noopener">${esc(n.res)}</a><div class="cod">${esc(n.especie || '')}</div></td>
+        <td>${esc(n.fav_nome || '')}<div class="cod">${fmtCnpj(n.fav)}</div></td>
+        <td>${esc(n.ug_nome || '')}<div class="cod">UG ${esc(n.ug)} · ${esc(n.acao)}.${esc(n.po)}</div></td>
+        <td>${n.pi ? `<strong>${esc(n.pi)}</strong>` : '<span class="chip cinza">–</span>'}</td>
+        <td class="obs">${esc((n.obs || '').slice(0, 110))}${(n.obs || '').length > 110 ? '…' : ''}</td>
+        <td class="n">${rs(n.v[0])}</td><td class="n">${rs(n.v[1])}</td><td class="n">${rs(n.v[2])}</td><td class="n">${rs(n.v[0] - n.v[2])}</td>
+        ${revisar ? `<td style="white-space:nowrap"><select aria-label="Frente">${opts}</select> <button class="btn-mini" data-inc-ne="${esc(n.doc)}">Copiar linha</button></td>` : ''}</tr>`;
+      const det = aberta ? `<tr class="detalhe"><td colspan="${revisar ? 11 : 10}"><div class="detalhe-po"><div><strong>Observação</strong><p>${esc(n.obs || '')}</p></div>
+        <dl><dt>Documento</dt><dd><code>${esc(n.doc)}</code></dd><dt>Processo</dt><dd>${esc(n.processo || '–')}</dd>
+        <dt>Ação</dt><dd>${esc(n.acao_txt || '')}</dd><dt>PO</dt><dd>${esc(n.po_txt || '')}</dd><dt>Elemento</dt><dd>${esc(n.elemento || '')}</dd>
+        ${n.pi ? `<dt>PI</dt><dd>${esc(n.pi)} ${esc(n.pi_desc || '')}</dd>` : ''}
+        <dt>Classificação</dt><dd>${(n.frentes || []).map((f, i) => `<span class="chip">${esc(f)}</span> <span class="cod">${esc((n.origens || [])[i] || '')}</span>`).join('<br>') || 'sem frente'}</dd>
+        ${(n.frentes || []).length ? `<dt>Ajustar</dt><dd><button class="btn-mini" data-exc-ne="${esc((n.frentes || []).map((f) => `${f},${n.doc},excluir,`).join('\n'))}">Copiar linha de exclusão</button></dd>` : ''}</dl></div></td></tr>` : '';
+      return tr + det;
+    }).join('');
+    return `<table class="tabela"><thead><tr><th>Data</th><th>Nota</th><th>Favorecido</th><th>Emitente · ação.PO</th><th>PI</th><th>Observação</th><th class="n">Empenhado</th><th class="n">Liquidado</th><th class="n">Pago</th><th class="n">A pagar</th>${revisar ? '<th>Incluir na frente</th>' : ''}</tr></thead>
+      <tbody>${linhas || `<tr><td colspan="11" class="vazio">Nenhuma nota.</td></tr>`}</tbody></table>`;
+  }
+  function htmlSemFrente(lst, frentes) {
+    const repo = repoGitHub();
+    return `<div class="cartao"><header class="cartao-cab"><h3>Notas sem frente</h3>
+      <p>Notas de empenho a favor dos executores monitorados (${(NE.d.favorecidos || []).map((f) => esc(f.nome)).join('; ')}) que nenhuma regra classificou. Para incluir uma nota numa frente, escolha a frente, clique em <strong>Copiar linha</strong> e cole em <code>config/empenhos_manuais.csv</code>.${repo ? ` <a target="_blank" rel="noopener" href="https://github.com/${repo}/edit/main/config/empenhos_manuais.csv">Abrir o arquivo no GitHub</a>.` : ''}</p></header>
+      <div class="tabela-rolagem">${tabelaNE(lst, true, frentes)}</div></div>`;
+  }
+  function ligarNE(alvo, lst) {
+    alvo.querySelectorAll('tr[data-ne]').forEach((tr) => {
+      const alt = (e) => { if (e.target.closest('a,button,select')) return; const k = tr.dataset.ne; NE.abertas.has(k) ? NE.abertas.delete(k) : NE.abertas.add(k); renderEmpenhos(); };
+      tr.addEventListener('click', alt); tr.addEventListener('keydown', (e) => { if (e.key === 'Enter') alt(e); });
+    });
+    alvo.querySelectorAll('[data-inc-ne]').forEach((b) => b.addEventListener('click', () => {
+      copiar(`${b.parentElement.querySelector('select').value},${b.dataset.incNe},incluir,incluída pela aba Notas de empenho`, 'config/empenhos_manuais.csv');
+    }));
+    alvo.querySelectorAll('[data-exc-ne]').forEach((b) => b.addEventListener('click', () => copiar(b.dataset.excNe, 'config/empenhos_manuais.csv')));
+  }
+  function graficosNE(frente) {
+    const ser = (NE.d.serie || []).filter((s) => s.frente === frente && (NE.ano === 'todos' || s.mes.startsWith(NE.ano)));
+    if (!ser.length) return;
+    // meses contínuos do primeiro ao último
+    const [a0, m0] = ser[0].mes.split('-').map(Number), [a1, m1] = ser[ser.length - 1].mes.split('-').map(Number);
+    const meses = []; for (let a = a0, m = m0; a < a1 || (a === a1 && m <= m1); m === 12 ? (a++, m = 1) : m++) meses.push(`${a}-${String(m).padStart(2, '0')}`);
+    const idx = new Map(ser.map((s) => [s.mes, s]));
+    const v = (c) => meses.map((mm) => (idx.get(mm) || {})[c] || 0);
+    const rot = meses.map((mm) => { const [a, m] = mm.split('-'); return `${MESES[+m - 1]}/${a.slice(2)}`; });
+    const barra = (lab, data, cor) => ({ label: lab, data, backgroundColor: cor, borderRadius: 3, borderSkipped: 'start', barPercentage: .9, categoryPercentage: .78 });
+    desenhar('gne-mes', { type: 'bar', data: { labels: rot, datasets: [barra('Empenhado', v('empenhado'), COR.emp), barra('Liquidado', v('liquidado'), COR.liq), barra('Pago', v('pago'), COR.pago)] },
+      options: { interaction: { mode: 'index', intersect: false }, scales: { y: eixoValor, x: eixoCat }, plugins: { tooltip: dicaValor, legend: { position: 'bottom' } } } });
+    const linha = (lab, data, cor) => ({ label: lab, data: acumular(data), borderColor: cor, backgroundColor: cor, borderWidth: 2.5, pointRadius: 3, pointHoverRadius: 6, tension: .15, stepped: false });
+    desenhar('gne-acum', { type: 'line', data: { labels: rot, datasets: [linha('Empenhado acumulado', v('empenhado'), COR.emp), linha('Pago acumulado', v('pago'), COR.pago)] },
+      options: { interaction: { mode: 'index', intersect: false }, scales: { y: { ...eixoValor, beginAtZero: true }, x: eixoCat }, plugins: { tooltip: dicaValor, legend: { position: 'bottom' } } } });
+  }
+  function exportarNE(lst, nome) {
+    const q = (s) => `"${String(s ?? '').replace(/"/g, '""')}"`;
+    const cab = ['data', 'nota_empenho', 'documento', 'especie', 'ug', 'ug_nome', 'uo', 'acao', 'po', 'pi', 'pi_descricao', 'processo', 'favorecido_cnpj', 'favorecido', 'observacao', 'empenhado', 'liquidado', 'pago', 'frentes'];
+    const rows = lst.map((n) => [n.data, n.res, n.doc, n.especie, n.ug, n.ug_nome, n.uo, n.acao, n.po, n.pi, n.pi_desc, n.processo, n.fav, n.fav_nome, n.obs, n.v[0], n.v[1], n.v[2], (n.frentes || []).join('|')].map(q).join(';'));
+    const blob = new Blob(['﻿' + [cab.join(';'), ...rows].join('\r\n')], { type: 'text/csv;charset=utf-8' });
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = nome; a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
   }
 
   // ------------------------------------------------------------ exportação
@@ -515,11 +684,12 @@
     S.aba = aba;
     document.querySelectorAll('.abas button').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.aba === aba)));
     document.querySelectorAll('section.aba').forEach((s) => { s.hidden = s.id !== `aba-${aba}`; });
+    ['f-ano', 'f-prog', 'f-orgao'].forEach((id) => { $(id).closest('label').style.display = aba === 'empenhos' ? 'none' : ''; });
     render();
     salvarHash();
   }
   function render() {
-    ({ geral: renderGeral, programas: renderProgramas, pos: renderPOs, revisar: renderRevisar, metodo: renderMetodo }[S.aba] || renderGeral)();
+    ({ geral: renderGeral, programas: renderProgramas, pos: renderPOs, empenhos: renderEmpenhos, revisar: renderRevisar, metodo: renderMetodo }[S.aba] || renderGeral)();
   }
   function salvarHash() {
     const p = new URLSearchParams({ aba: S.aba, ano: S.ano, prog: S.prog });
@@ -533,7 +703,7 @@
     if (p.get('orgao')) S.orgao = p.get('orgao');
     if (p.get('q')) S.busca = p.get('q');
     if (p.get('sel')) S.progSel = p.get('sel');
-    if (p.get('aba') && ['geral', 'programas', 'pos', 'revisar', 'metodo'].includes(p.get('aba'))) S.aba = p.get('aba');
+    if (p.get('aba') && ['geral', 'programas', 'pos', 'empenhos', 'revisar', 'metodo'].includes(p.get('aba'))) S.aba = p.get('aba');
   }
   function montarFiltros() {
     const anos = [...D.meta.anos].sort((a, b) => b - a);
